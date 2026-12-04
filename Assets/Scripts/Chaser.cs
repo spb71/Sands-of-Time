@@ -1,10 +1,12 @@
 using UnityEngine;
 
 // AI COMPONENT 3: State-machine chaser (the jackal).
-//  Follow  - waits just off-screen behind the beetle
-//  CloseIn - after a stumble, runs up right behind the beetle
-//  Retreat - after a stretch of clean running, drops back to Follow
-// A second stumble while it is closing in = caught = you lose.
+// The jackal tracks a "gap": how far behind the beetle it is.
+//  Follow  - full gap, waiting just off-screen behind the beetle
+//  CloseIn - each stumble cuts the gap; the jackal lunges forward on-screen
+//  Retreat - after a stretch of clean running, the gap slowly grows back
+// If the gap reaches the catch distance, the jackal catches you and you lose.
+// Hitting something while it is still close is what gets you caught.
 public class Chaser : MonoBehaviour
 {
     public static Chaser Instance { get; private set; }
@@ -16,21 +18,32 @@ public class Chaser : MonoBehaviour
     public Transform player;
 
     [Header("Distances (world units behind the beetle)")]
-    public float followGap = 7f;
-    public float closeGap = 2.2f;
+    [Tooltip("Resting distance, off-screen.")]
+    public float followGap = 6f;
+    [Tooltip("How much closer the jackal gets each time you stumble.")]
+    public float stumbleCost = 3f;
+    [Tooltip("At this distance or closer, you are caught.")]
+    public float catchGap = 0.5f;
 
     [Header("Behaviour")]
-    public float moveSpeed = 4f;
-    [Tooltip("Seconds of clean running before the jackal backs off.")]
-    public float recoverTime = 8f;
-    [Tooltip("Tick for strict 'any hit ends the run' rules from the proposal.")]
+    [Tooltip("How fast the jackal closes in after a stumble (units per second).")]
+    public float lungeSpeed = 6f;
+    [Tooltip("Seconds of clean running before the jackal starts dropping back.")]
+    public float recoverDelay = 3f;
+    [Tooltip("How fast the jackal drops back (units per second).")]
+    public float retreatSpeed = 0.6f;
+    [Tooltip("Tick for strict 'any hit ends the run' rules.")]
     public bool catchOnFirstHit = false;
 
     [Header("Audio (optional)")]
     public AudioSource sfxSource;
     public AudioClip growlClip;
 
+    float gap;          // where the jackal is now
+    float targetGap;    // where it is heading
     float cleanTimer;
+
+    public float Gap => gap;
 
     void Awake() => Instance = this;
 
@@ -38,11 +51,9 @@ public class Chaser : MonoBehaviour
     {
         if (player == null && PlayerController.Instance != null)
             player = PlayerController.Instance.transform;
-        if (player == null) return;
 
-        Vector3 p = transform.position;
-        p.x = player.position.x - followGap;
-        transform.position = p;
+        gap = targetGap = followGap;
+        Place();
     }
 
     void Update()
@@ -50,18 +61,11 @@ public class Chaser : MonoBehaviour
         var gm = GameManager.Instance;
         if (player == null || gm == null || !gm.IsPlaying) return;
 
-        float gap = CurrentState == State.CloseIn ? closeGap : followGap;
-        float targetX = player.position.x - gap;
-
-        Vector3 p = transform.position;
-        p.x = Mathf.MoveTowards(p.x, targetX, moveSpeed * Time.deltaTime);
-        transform.position = p;
-
         switch (CurrentState)
         {
             case State.CloseIn:
                 cleanTimer += Time.deltaTime;
-                if (cleanTimer >= recoverTime)
+                if (cleanTimer >= recoverDelay)
                 {
                     CurrentState = State.Retreat;
                     gm.ShowWarning(false);
@@ -69,23 +73,33 @@ public class Chaser : MonoBehaviour
                 break;
 
             case State.Retreat:
-                if (Mathf.Approximately(p.x, targetX)) CurrentState = State.Follow;
+                targetGap = Mathf.MoveTowards(targetGap, followGap, retreatSpeed * Time.deltaTime);
+                if (targetGap >= followGap) CurrentState = State.Follow;
                 break;
         }
+
+        gap = Mathf.MoveTowards(gap, targetGap, lungeSpeed * Time.deltaTime);
+        Place();
+
+        if (gap <= catchGap) gm.LoseGame("The jackal caught you!");
     }
 
+    // Called by the player each time it hits an obstacle.
     public void OnPlayerStumble()
     {
-        var gm = GameManager.Instance;
-        if (catchOnFirstHit || CurrentState == State.CloseIn)
-        {
-            gm.LoseGame("The jackal caught you!");
-            return;
-        }
-
+        targetGap = catchOnFirstHit ? 0f : Mathf.Max(0f, targetGap - stumbleCost);
         CurrentState = State.CloseIn;
         cleanTimer = 0f;
-        gm.ShowWarning(true);
+
+        GameManager.Instance.ShowWarning(true);
         if (sfxSource != null && growlClip != null) sfxSource.PlayOneShot(growlClip);
+    }
+
+    void Place()
+    {
+        if (player == null) return;
+        Vector3 p = transform.position;
+        p.x = player.position.x - gap;
+        transform.position = p;
     }
 }

@@ -81,7 +81,8 @@ public class GameManager : MonoBehaviour
                 break;
 
             case State.Playing:
-                Distance += DifficultyDirector.Instance.CurrentSpeed * Time.deltaTime;
+                // Distance only grows while actually moving (pauses during a stumble).
+                Distance += Mathf.Max(0f, DifficultyDirector.Instance.WorldSpeed) * Time.deltaTime;
                 UpdateHud();
                 if (Distance >= goalDistance) WinGame();
                 break;

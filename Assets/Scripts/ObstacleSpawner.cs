@@ -46,8 +46,12 @@ public class ObstacleSpawner : MonoBehaviour
         if (gm == null || director == null || !gm.IsPlaying) return;
 
         float speed = director.CurrentSpeed;
-        timer += Time.deltaTime;
-        distanceSinceLast += speed * Time.deltaTime;
+        float worldSpeed = director.WorldSpeed;
+
+        // Spawning pauses while the beetle is stumbling, so obstacles keep their spacing.
+        float pace = speed > 0f ? Mathf.Max(0f, worldSpeed) / speed : 0f;
+        timer += Time.deltaTime * pace;
+        distanceSinceLast += worldSpeed * Time.deltaTime;
 
         float minGapDistance = speed * minGapSeconds;
         if (timer >= director.SpawnInterval && distanceSinceLast >= minGapDistance)

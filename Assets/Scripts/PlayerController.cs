@@ -75,6 +75,10 @@ public class PlayerController : MonoBehaviour
         bool jumpHeld = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
         bool duckHeld = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
 
+        // Dazed right after a stumble: no jumping until the beetle gets moving again.
+        if (DifficultyDirector.Instance != null && DifficultyDirector.Instance.IsStunned)
+            jumpPressed = false;
+
         if (jumpPressed && IsGrounded && !IsDucking)
         {
             rb.linearVelocity = new Vector2(0f, jumpVelocity);
@@ -132,17 +136,26 @@ public class PlayerController : MonoBehaviour
         obstacle.MarkHit();
         if (invulnTimer > 0f) return;
 
+        // Stumble: knocked back, brief stop, then speed back up.
+        // The jackal keeps running and gains ground while you recover.
         invulnTimer = invulnerableTime;
         Play(hitClip);
-        DifficultyDirector.Instance.OnPlayerHit();
+        var director = DifficultyDirector.Instance;
+        director.OnPlayerHit();
+        director.Stumble();
 
         if (Chaser.Instance != null) Chaser.Instance.OnPlayerStumble();
-        else gm.LoseGame("You crashed!");
     }
 
     void UpdateAnimator()
     {
         if (anim == null || anim.runtimeAnimatorController == null) return;
+
+        // Legs slow down and stop with the world during a stumble.
+        var director = DifficultyDirector.Instance;
+        if (director != null && director.CurrentSpeed > 0f)
+            anim.speed = Mathf.Clamp01(Mathf.Abs(director.WorldSpeed) / director.CurrentSpeed);
+
         anim.SetBool(GroundedHash, IsGrounded);
         anim.SetBool(DuckingHash, IsDucking);
         anim.SetFloat(VerticalSpeedHash, rb.linearVelocity.y);

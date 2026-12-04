@@ -30,5 +30,8 @@ public class ParallaxLayer : MonoBehaviour
         transform.position += Vector3.left * director.WorldSpeed * speedFactor * Time.deltaTime;
         if (transform.position.x <= startX - tileWidth)
             transform.position += Vector3.right * tileWidth;
+        // The world slides back briefly on a stumble; wrap that way too.
+        else if (transform.position.x > startX)
+            transform.position += Vector3.left * tileWidth;
     }
 }
