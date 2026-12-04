@@ -186,6 +186,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Collectible
   value: 50
-  pickupClip: {fileID: 0}
+  pickupClip: {fileID: 8300000, guid: b00a861a13bf3024d8fa71a0cb637c02, type: 3}
   bobHeight: 0.15
   bobSpeed: 4
